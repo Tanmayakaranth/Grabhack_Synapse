@@ -1,28 +1,27 @@
-import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { StatusBar } from 'expo-status-bar';
 
 // Import all screens
 import HomeScreen from './src/screens/HomeScreen';
-import RecipientUnavailableScreen from './src/screens/RecipientUnavailableScreen';
-import OverloadedRestaurantScreen from './src/screens/OverloadedRestaurantScreen';
 import LoginScreen from './src/screens/LoginScreen';
+import OverloadedRestaurantScreen from './src/screens/OverloadedRestaurantScreen';
+import RecipientUnavailableScreen from './src/screens/RecipientUnavailableScreen';
 import SignupScreen from './src/screens/SignupScreen';
 
 // Recipient Unavailable Feature Screens
-import PreCheckAvailabilityScreen from './src/screens/RecipientUnavailable/PreCheckAvailabilityScreen';
-import TrustedHandoverScreen from './src/screens/RecipientUnavailable/TrustedHandoverScreen';
-import SmartReroutingScreen from './src/screens/RecipientUnavailable/SmartReroutingScreen';
-import AutoRescheduleScreen from './src/screens/RecipientUnavailable/AutoRescheduleScreen';
 import AIVoiceConnectScreen from './src/screens/RecipientUnavailable/AIVoiceConnectScreen';
+import AutoRescheduleScreen from './src/screens/RecipientUnavailable/AutoRescheduleScreen';
+import PreCheckAvailabilityScreen from './src/screens/RecipientUnavailable/PreCheckAvailabilityScreen';
+import SmartReroutingScreen from './src/screens/RecipientUnavailable/SmartReroutingScreen';
+import TrustedHandoverScreen from './src/screens/RecipientUnavailable/TrustedHandoverScreen';
 
 // Overloaded Restaurant Feature Screens
-import PreOrderScreen from './src/screens/OverloadedRestaurant/PreOrderScreen';
 import AtCheckoutScreen from './src/screens/OverloadedRestaurant/AtCheckoutScreen';
+import ChatbotScreen from './src/screens/OverloadedRestaurant/ChatbotScreen';
 import OrderPlacedScreen from './src/screens/OverloadedRestaurant/OrderPlacedScreen';
 import PostOrderScreen from './src/screens/OverloadedRestaurant/PostOrderScreen';
-import ChatbotScreen from './src/screens/OverloadedRestaurant/ChatbotScreen';
+import PreOrderScreen from './src/screens/OverloadedRestaurant/PreOrderScreen';
 
 const Stack = createStackNavigator();
 
