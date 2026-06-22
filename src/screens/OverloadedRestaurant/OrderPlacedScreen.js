@@ -3,7 +3,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 
-const API_URL = "http://192.168.0.151:5001";
+const API_URL = "http://10.231.130.34:5001";
 
 const OrderPlacedScreen = ({ route }) => {
   const restId = route?.params?.restaurantId; // safely get restaurantId
@@ -26,8 +26,8 @@ const OrderPlacedScreen = ({ route }) => {
         const res = await fetch(`${API_URL}/restaurant/${restId}`);
         const data = await res.json();
 
-        if (data.eta) {
-          setEta(Math.round(data.eta));
+        if (data.eta_minutes) {
+          setEta(Math.round(data.eta_minutes));
           setOrderStatus("on-track");
         } else {
           setEta(null);

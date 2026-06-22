@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Button, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Checkbox } from "react-native-paper";
 
-const API_BASE = "http://192.168.0.151:5001"; // replace with your PC IP
+const API_BASE = "http://10.231.130.34:5001"; // replace with your PC IP
 
 export default function PreOrderScreen() {
   const navigation = useNavigation();
@@ -45,7 +45,7 @@ export default function PreOrderScreen() {
       if (data.better_option) {
         Alert.alert(
           "Faster Option Found",
-          `${data.better_option.name} can deliver faster (${data.better_option.eta.toFixed(1)} min). Continue with ${data.name}?`,
+          `${data.better_option.name} can deliver faster (${data.better_option.eta_minutes.toFixed(1)} min). Continue with ${data.name}?`,
           [
             { text: "No, switch", onPress: () => handleAutoSwitch(data.better_option.id) },
             { text: "Yes, proceed", onPress: () => showRestaurant(data) },
@@ -73,7 +73,7 @@ export default function PreOrderScreen() {
 
   const showRestaurant = (data) => {
     setSelectedId(data.id);
-    setEta(data.eta);
+    setEta(data.eta_minutes);
     setMenu(data.menu);
     const initChecked = {};
     data.menu.forEach((m) => (initChecked[m] = false));
