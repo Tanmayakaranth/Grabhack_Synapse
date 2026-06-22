@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Button, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Checkbox } from "react-native-paper";
 
-const API_BASE = "http://10.231.130.34:5001"; // replace with your PC IP
+const API_BASE = "http://192.168.0.151:5001"; // replace with your PC IP
 
 export default function PreOrderScreen() {
   const navigation = useNavigation();

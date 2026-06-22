@@ -1,155 +1,332 @@
-import React, { useState } from "react";
-import { View, Text, TextInput, Button, StyleSheet } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
+import { useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
 
-export default function ChatbotScreen() {
-  const [msg, setMsg] = useState("");
-  const [chat, setChat] = useState([]);
+// ─── Config ────────────────────────────────────────────────────────────────
+const GEMINI_API_KEY = "YOUR_GEMINI_API_KEY_HERE"; // Replace with your actual Gemini API key
+const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${GEMINI_API_KEY}`;
 
-  const sendMsg = () => {
-    const newChat = [...chat, { sender: "user", text: msg }];
-    // mock bot reply
-    newChat.push({ sender: "bot", text: "Bot suggests: Wait 20 mins or reorder." });
-    setChat(newChat);
-    setMsg("");
+// ─── System prompt ─────────────────────────────────────────────────────────
+const buildSystemPrompt = (orderContext) => `
+You are a smart food delivery assistant for GrabFood. 
+Your job is to help users resolve issues with their current order.
+
+Current order context:
+- Restaurant: ${orderContext.restaurantName || "Unknown"}
+- Items ordered: ${orderContext.items?.join(", ") || "Not specified"}
+- Estimated delivery time: ${orderContext.eta ? `${orderContext.eta} minutes` : "Calculating..."}
+- Traffic condition: ${orderContext.traffic || "Unknown"}
+- Weather: ${orderContext.weather || "Unknown"}
+- Time of day: ${orderContext.timeOfDay || "Unknown"}
+
+Your role:
+1. Help the user decide whether to wait, reorder, or cancel based on the ETA and context above.
+2. Explain clearly why delays are happening (traffic, weather, restaurant prep time).
+3. Suggest practical options with pros and cons.
+4. Be concise, friendly, and empathetic — users are frustrated when their food is late.
+5. If asked something unrelated to food delivery, politely redirect to the order topic.
+
+Keep responses under 80 words. Be direct and helpful.
+`;
+
+// ─── Quick reply suggestions ────────────────────────────────────────────────
+const QUICK_REPLIES = [
+  "Why is my order delayed?",
+  "Should I wait or reorder?",
+  "Can I cancel my order?",
+  "How's the traffic affecting delivery?",
+  "What's my estimated delivery time?",
+];
+
+// ─── Component ──────────────────────────────────────────────────────────────
+export default function ChatbotScreen({ route }) {
+  const orderContext = {
+    restaurantName: route?.params?.restaurantName || "Your Restaurant",
+    items:          route?.params?.items || [],
+    eta:            route?.params?.eta || null,
+    traffic:        route?.params?.traffic || null,
+    weather:        route?.params?.weather || null,
+    timeOfDay:      route?.params?.timeOfDay || null,
+  };
+
+  const [messages, setMessages] = useState([
+    {
+      id:     "0",
+      sender: "bot",
+      text:   `Hi! I'm your GrabFood assistant 🍔\n\nYour order from **${orderContext.restaurantName}** has an ETA of **${orderContext.eta ? orderContext.eta + " min" : "unknown"}**.\n\nHow can I help you?`,
+    },
+  ]);
+  const [input, setInput]       = useState("");
+  const [loading, setLoading]   = useState(false);
+  const flatListRef             = useRef(null);
+
+  // Keep full conversation history for Gemini multi-turn
+  const historyRef = useRef([]);
+
+  useEffect(() => {
+    setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
+  }, [messages]);
+
+  const sendMessage = async (text) => {
+    const userText = text || input.trim();
+    if (!userText) return;
+
+    setInput("");
+
+    const userMsg = { id: Date.now().toString(), sender: "user", text: userText };
+    setMessages((prev) => [...prev, userMsg]);
+    setLoading(true);
+
+    // Add to Gemini conversation history
+    historyRef.current = [
+      ...historyRef.current,
+      { role: "user", parts: [{ text: userText }] },
+    ];
+
+    try {
+      const body = {
+        system_instruction: {
+          parts: [{ text: buildSystemPrompt(orderContext) }],
+        },
+        contents: historyRef.current,
+        generationConfig: {
+          temperature:     0.7,
+          maxOutputTokens: 200,
+        },
+      };
+
+      const res  = await fetch(GEMINI_URL, {
+        method:  "POST",
+        headers: { "Content-Type": "application/json" },
+        body:    JSON.stringify(body),
+      });
+
+      const data     = await res.json();
+      const botReply =
+        data?.candidates?.[0]?.content?.parts?.[0]?.text ||
+        "Sorry, I couldn't get a response. Please try again.";
+
+      // Add bot reply to history
+      historyRef.current = [
+        ...historyRef.current,
+        { role: "model", parts: [{ text: botReply }] },
+      ];
+
+      setMessages((prev) => [
+        ...prev,
+        { id: Date.now().toString() + "_bot", sender: "bot", text: botReply },
+      ]);
+    } catch (err) {
+      console.error("Gemini error:", err);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id:     Date.now().toString() + "_err",
+          sender: "bot",
+          text:   "⚠️ Connection error. Please check your internet and try again.",
+        },
+      ]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const renderMessage = ({ item }) => {
+    const isUser = item.sender === "user";
+    return (
+      <View style={[styles.msgRow, isUser ? styles.msgRowUser : styles.msgRowBot]}>
+        {!isUser && (
+          <View style={styles.avatar}>
+            <Ionicons name="chatbubble-ellipses" size={16} color="#fff" />
+          </View>
+        )}
+        <View style={[styles.bubble, isUser ? styles.bubbleUser : styles.bubbleBot]}>
+          <Text style={[styles.bubbleText, isUser && styles.bubbleTextUser]}>
+            {item.text}
+          </Text>
+        </View>
+      </View>
+    );
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>AI Chatbot</Text>
-      {chat.map((c, i) => (
-        <Text key={i} style={{ color: c.sender === "user" ? "blue" : "green" }}>
-          {c.sender}: {c.text}
-        </Text>
-      ))}
-      <TextInput value={msg} onChangeText={setMsg} placeholder="Type a message" style={styles.input} />
-      <Button title="Send" onPress={sendMsg} />
-    </View>
+    <LinearGradient colors={["#1e293b", "#334155"]} style={styles.bg}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={90}
+      >
+        {/* Order context banner */}
+        <View style={styles.banner}>
+          <Ionicons name="receipt-outline" size={14} color="#8b5cf6" />
+          <Text style={styles.bannerText}>
+            {orderContext.restaurantName}
+            {orderContext.eta ? `  ·  ETA ${orderContext.eta} min` : ""}
+            {orderContext.weather ? `  ·  ${orderContext.weather}` : ""}
+            {orderContext.traffic ? `  ·  Traffic: ${orderContext.traffic}` : ""}
+          </Text>
+        </View>
+
+        {/* Messages */}
+        <FlatList
+          ref={flatListRef}
+          data={messages}
+          keyExtractor={(item) => item.id}
+          renderItem={renderMessage}
+          contentContainerStyle={styles.msgList}
+          onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
+        />
+
+        {/* Loading indicator */}
+        {loading && (
+          <View style={styles.typingRow}>
+            <ActivityIndicator size="small" color="#8b5cf6" />
+            <Text style={styles.typingText}>Assistant is typing...</Text>
+          </View>
+        )}
+
+        {/* Quick replies */}
+        {messages.length <= 2 && !loading && (
+          <View style={styles.quickRow}>
+            {QUICK_REPLIES.map((q, i) => (
+              <TouchableOpacity
+                key={i}
+                style={styles.quickChip}
+                onPress={() => sendMessage(q)}
+              >
+                <Text style={styles.quickChipText}>{q}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
+        {/* Input bar */}
+        <View style={styles.inputBar}>
+          <TextInput
+            style={styles.input}
+            value={input}
+            onChangeText={setInput}
+            placeholder="Ask about your order..."
+            placeholderTextColor="#64748b"
+            multiline
+            onSubmitEditing={() => sendMessage()}
+          />
+          <TouchableOpacity
+            style={[styles.sendBtn, (!input.trim() || loading) && styles.sendBtnDisabled]}
+            onPress={() => sendMessage()}
+            disabled={!input.trim() || loading}
+          >
+            <Ionicons name="send" size={18} color="#fff" />
+          </TouchableOpacity>
+        </View>
+      </KeyboardAvoidingView>
+    </LinearGradient>
   );
 }
 
+// ─── Styles ─────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20, justifyContent: "flex-end" },
-  title: { fontSize: 22, marginBottom: 20, textAlign: "center" },
-  input: { borderWidth: 1, marginBottom: 10, padding: 10, borderRadius: 8 }
+  bg:             { flex: 1 },
+  banner: {
+    flexDirection:   "row",
+    alignItems:      "center",
+    backgroundColor: "rgba(139,92,246,0.12)",
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(139,92,246,0.2)",
+    gap: 6,
+  },
+  bannerText:     { color: "#cbd5e1", fontSize: 12, flex: 1 },
+  msgList:        { padding: 16, gap: 12 },
+  msgRow:         { flexDirection: "row", alignItems: "flex-end", marginBottom: 8 },
+  msgRowUser:     { justifyContent: "flex-end" },
+  msgRowBot:      { justifyContent: "flex-start" },
+  avatar: {
+    width:           28,
+    height:          28,
+    borderRadius:    14,
+    backgroundColor: "#8b5cf6",
+    alignItems:      "center",
+    justifyContent:  "center",
+    marginRight:     8,
+  },
+  bubble: {
+    maxWidth:     "75%",
+    borderRadius: 18,
+    padding:      12,
+  },
+  bubbleBot: {
+    backgroundColor:       "rgba(255,255,255,0.1)",
+    borderBottomLeftRadius: 4,
+  },
+  bubbleUser: {
+    backgroundColor:        "#8b5cf6",
+    borderBottomRightRadius: 4,
+  },
+  bubbleText:     { color: "#e2e8f0", fontSize: 14, lineHeight: 20 },
+  bubbleTextUser: { color: "#fff" },
+  typingRow: {
+    flexDirection: "row",
+    alignItems:    "center",
+    paddingHorizontal: 20,
+    paddingBottom: 8,
+    gap: 8,
+  },
+  typingText:     { color: "#64748b", fontSize: 13 },
+  quickRow: {
+    flexDirection:  "row",
+    flexWrap:       "wrap",
+    paddingHorizontal: 12,
+    paddingBottom:  8,
+    gap: 8,
+  },
+  quickChip: {
+    backgroundColor: "rgba(139,92,246,0.15)",
+    borderWidth:     1,
+    borderColor:     "#8b5cf6",
+    borderRadius:    20,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  quickChipText:  { color: "#a78bfa", fontSize: 12 },
+  inputBar: {
+    flexDirection:   "row",
+    alignItems:      "flex-end",
+    padding:         12,
+    gap:             10,
+    borderTopWidth:  1,
+    borderTopColor:  "rgba(255,255,255,0.08)",
+    backgroundColor: "rgba(0,0,0,0.2)",
+  },
+  input: {
+    flex:            1,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    borderRadius:    22,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    color:           "#f1f5f9",
+    fontSize:        14,
+    maxHeight:       100,
+  },
+  sendBtn: {
+    backgroundColor: "#8b5cf6",
+    width:           42,
+    height:          42,
+    borderRadius:    21,
+    alignItems:      "center",
+    justifyContent:  "center",
+  },
+  sendBtnDisabled: { backgroundColor: "#4c1d95", opacity: 0.5 },
 });
-// import React from 'react';
-// import { View, Text, StyleSheet, ScrollView } from 'react-native';
-// import { LinearGradient } from 'expo-linear-gradient';
-// import { Ionicons } from '@expo/vector-icons';
-
-// const ChatbotScreen = () => {
-//   const features = [
-//     'Interactive Q&A: The chatbot answers questions like "Should I wait?" or "Should I reorder?"',
-//     'Explains reasoning: Provides a clear explanation for why a certain option is suggested.',
-//     'Shows pros and cons: Displays the advantages and disadvantages of each resolution choice.',
-//     'Provides updated delivery time: Shows the new estimated time of arrival for each option.',
-//   ];
-
-//   return (
-//     <LinearGradient colors={['#1e293b', '#334155']} style={styles.background}>
-//       <ScrollView contentContainerStyle={styles.scrollContainer} showsVerticalScrollIndicator={false}>
-//         <View style={styles.header}>
-//           <Text style={styles.mainTitle}>Chatbot Assistant</Text>
-//           <Text style={styles.description}>
-//             An AI assistant to help you make informed decisions about your order.
-//           </Text>
-//         </View>
-//         <View style={styles.contentContainer}>
-//           <View style={styles.card}>
-//             <Ionicons name="chatbubbles-outline" size={50} color="#8b5cf6" style={styles.icon} />
-//             <Text style={styles.cardTitle}>Intelligent Chatbot</Text>
-//             <Text style={styles.cardDescription}>
-//               This chatbot uses advanced AI to give you the information you need to make the best choice for your order.
-//             </Text>
-//           </View>
-//           <View style={styles.featuresSection}>
-//             <Text style={styles.featuresTitle}>Key Features</Text>
-//             {features.map((feature, index) => (
-//               <View key={index} style={styles.featureItem}>
-//                 <Ionicons name="checkmark-circle-outline" size={20} color="#8b5cf6" />
-//                 <Text style={styles.featureText}>{feature}</Text>
-//               </View>
-//             ))}
-//           </View>
-//         </View>
-//       </ScrollView>
-//     </LinearGradient>
-//   );
-// };
-
-// const styles = StyleSheet.create({
-//   background: {
-//     flex: 1,
-//   },
-//   scrollContainer: {
-//     paddingVertical: 40,
-//   },
-//   header: {
-//     alignItems: 'center',
-//     paddingHorizontal: 20,
-//     marginBottom: 30,
-//   },
-//   mainTitle: {
-//     fontSize: 28,
-//     fontWeight: 'bold',
-//     color: '#8b5cf6',
-//     textAlign: 'center',
-//   },
-//   description: {
-//     fontSize: 16,
-//     color: '#9ca3af',
-//     textAlign: 'center',
-//     marginTop: 10,
-//     lineHeight: 22,
-//   },
-//   contentContainer: {
-//     paddingHorizontal: 20,
-//   },
-//   card: {
-//     backgroundColor: 'rgba(255, 255, 255, 0.1)',
-//     borderRadius: 20,
-//     padding: 20,
-//     alignItems: 'center',
-//     marginBottom: 20,
-//   },
-//   icon: {
-//     marginBottom: 10,
-//   },
-//   cardTitle: {
-//     fontSize: 20,
-//     fontWeight: '600',
-//     color: 'white',
-//     marginBottom: 10,
-//   },
-//   cardDescription: {
-//     fontSize: 14,
-//     color: '#e5e7eb',
-//     textAlign: 'center',
-//     lineHeight: 20,
-//   },
-//   featuresSection: {
-//     backgroundColor: 'rgba(255, 255, 255, 0.05)',
-//     borderRadius: 15,
-//     padding: 20,
-//   },
-//   featuresTitle: {
-//     fontSize: 18,
-//     fontWeight: '600',
-//     color: 'white',
-//     marginBottom: 15,
-//     textAlign: 'center',
-//   },
-//   featureItem: {
-//     flexDirection: 'row',
-//     alignItems: 'flex-start',
-//     marginBottom: 15,
-//   },
-//   featureText: {
-//     fontSize: 14,
-//     color: '#e5e7eb',
-//     marginLeft: 10,
-//     flex: 1,
-//   },
-// });
-
-// export default ChatbotScreen;
